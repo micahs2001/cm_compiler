@@ -29,6 +29,9 @@ public:
   const std::vector<std::exception_ptr>&
   getErrors ();
 
+  const bool
+  checkForInt (NodeVariant& node);
+
   // Operator Overloads
   // Defines visit(node) functionality for AST Nodes
 
@@ -62,8 +65,8 @@ public:
   // void
   // operator() (const AssignExprNode& node) override;
 
-  // void
-  // operator() (const BinaryExprNode& node) override;
+  void
+  operator() (const BinaryExprNode& node) override;
 
   void
   operator() (const VarExprNode& node) override;

@@ -2,15 +2,13 @@
  File Name:    Parser.cc
  Description:  Parser class implementation for CMinus language
  Author:       Micah Schafer
- Date:         October 28, 2026
-
- Detailed product rules in Parser.hh
+ Date:         December 2, 2026
  *****************************************************************************/
 
 /*****************************************************************************/
 // Includes
 #include <algorithm>
-#include <print>
+#include <format>
 #include <vector>
 
 #include "ast/Ast.hh"
@@ -26,6 +24,11 @@ Parser::Parser (Scanner scanner)
 {
 }
 
+/****************************************************************************
+ * Save the current token, and replace it with the next one.
+ * If there's an error, throw a ScanError.
+ * Return the saved token.
+ ***************************************************************************/
 AstNodePtr
 Parser::parse ()
 {
@@ -35,6 +38,9 @@ Parser::parse ()
   return prog;
 }
 
+/****************************************************************************
+ * Takes an ostream and prints a formatted list of the file's tokens to it
+ ***************************************************************************/
 void
 Parser::printTokens (std::ostream& out)
 {
@@ -50,6 +56,10 @@ Parser::printTokens (std::ostream& out)
   }
 }
 
+/****************************************************************************
+ * Check if current token matches `expected`, and advance if so.
+ * Otherwise, throw a ParseError.
+ ***************************************************************************/
 Token
 Parser::advance ()
 {
@@ -61,6 +71,12 @@ Parser::advance ()
   return save;
 }
 
+/****************************************************************************
+ * Takes an expected token and matches it against the token currently being
+ * pointed to by the current_.location cursor
+ * Throws exception on non-match,
+ * Otherwise, consume token
+ ***************************************************************************/
 Token
 Parser::match (TokenType expected)
 {
@@ -73,18 +89,30 @@ Parser::match (TokenType expected)
   return advance ();
 }
 
+/****************************************************************************
+ * Simple helper that checks the token currently being
+ * pointed to by the current_.location cursor
+ ***************************************************************************/
 bool
 Parser::check (TokenType type) const
 {
   return (current_.type == type);
 }
 
+/****************************************************************************
+ * Simple helper checks if a token is in an initializer list of any kind
+ ***************************************************************************/
 bool
 Parser::findToken (std::initializer_list<TokenType> types) const
 {
   return std::ranges::find (types, current_.type) != types.end ();
 }
 
+/****************************************************************************
+ * Takes a function and a list of terminators,
+ * Repeats the function until the currently selected token matches any
+ * terminator
+ ***************************************************************************/
 template<std::invocable Fun>
 void
 Parser::repeatUntil (Fun rule, std::initializer_list<TokenType> terminators)
@@ -93,6 +121,11 @@ Parser::repeatUntil (Fun rule, std::initializer_list<TokenType> terminators)
     rule ();
 }
 
+/****************************************************************************
+ * Takes a function and a list of terminators,
+ * Repeats the function while the currently selected token matches any
+ * terminator
+ ***************************************************************************/
 template<std::invocable Fun>
 void
 Parser::repeatWhile (Fun rule, std::initializer_list<TokenType> first)
@@ -101,6 +134,10 @@ Parser::repeatWhile (Fun rule, std::initializer_list<TokenType> first)
     rule ();
 }
 
+/****************************************************************************
+ * Parse program of form:
+ * <program> ::= <declaration> { <declaration> } <EOF>
+ ***************************************************************************/
 AstNodePtr
 Parser::parseProgram ()
 {
@@ -112,6 +149,13 @@ Parser::parseProgram ()
   return makeAstNode<ProgramNode> (start, std::move (decls));
 }
 
+/****************************************************************************
+ * Parse declaration of form:
+ * <declaration> ::= <type-spec> <id> ( ";"
+ *                                    | "[" <num> "]" ";"
+ *                                    | "(" <full-params> ")" <compound-stmt>
+ *                                    )
+ ***************************************************************************/
 AstNodePtr
 Parser::parseDecl ()
 {
@@ -158,6 +202,10 @@ Parser::parseDecl ()
   }
 }
 
+/****************************************************************************
+ * Parse variable declaration of form:
+ * <var-declaration> ::= <type-spec> <id> [ "[" NUM "]" ] ";"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseVarDeclaration ()
 {
@@ -191,6 +239,10 @@ Parser::parseVarDeclaration ()
   }
 }
 
+/****************************************************************************
+ * Parse type specifier of form:
+ * <type-spec> ::= "int" | "void"
+ ***************************************************************************/
 TypeSpecifier
 Parser::parseTypeSpec ()
 {
@@ -209,6 +261,13 @@ Parser::parseTypeSpec ()
   }
 }
 
+/****************************************************************************
+   * Parse parameters of form:
+   * <full-params> ::= "void"
+                     | <type-spec> <param-post-type-spec>
+                     | <param>
+                     | <full-params> { "," <param> }
+   ***************************************************************************/
 std::vector<AstNodePtr>
 Parser::parseFullParams ()
 {
@@ -244,6 +303,10 @@ Parser::parseFullParams ()
   return params;
 }
 
+/****************************************************************************
+ * Parse parameter of form:
+ * <param> ::= <type-spec> <param-post-type-spec>
+ ***************************************************************************/
 AstNodePtr
 Parser::parseParam ()
 {
@@ -261,6 +324,10 @@ Parser::parseParam ()
     identifier.location, ty, std::move (idName), isArray);
 }
 
+/****************************************************************************
+ * Parse compound statement of form:
+ * <compound-stmt> ::= "{" { <var-declaration> } { <statement> } "}"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseCompoundStmt ()
 {
@@ -278,6 +345,14 @@ Parser::parseCompoundStmt ()
     start, std::move (localDecls), std::move (stmtList));
 }
 
+/****************************************************************************
+ * Parse statement of form:
+ * <statement> ::= <expression-stmt>
+ *               | <compound-stmt>
+ *               | <selection-stmt>
+ *               | <iteration-stmt>
+ *               | <return-stmt>
+ ***************************************************************************/
 AstNodePtr
 Parser::parseStatement ()
 {
@@ -310,6 +385,10 @@ Parser::parseStatement ()
   }
 }
 
+/****************************************************************************
+ * Parse expression statement of form:
+ * <expression-stmt> ::= [ <expression> ] ";"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseExpressionStmt ()
 {
@@ -334,6 +413,11 @@ Parser::parseExpressionStmt ()
   return makeAstNode<ExprStmtNode> (start, std::move (exp));
 }
 
+/****************************************************************************
+ * Parse selection statement of form:
+ * <selection-stmt> ::= "if" "(" <expression> ")" <statement>
+ *                      [ "else" <statement> ]
+ ***************************************************************************/
 AstNodePtr
 Parser::parseSelectionStmt ()
 {
@@ -353,6 +437,10 @@ Parser::parseSelectionStmt ()
     start, std::move (condition), std::move (thenStmt), std::move (elseStmt));
 }
 
+/****************************************************************************
+ * Parse iteration statement of form:
+ * <iteration-stmt> ::= "while" "(" <expression> ")" <statement>
+ ***************************************************************************/
 AstNodePtr
 Parser::parseIterationStmt ()
 {
@@ -366,6 +454,10 @@ Parser::parseIterationStmt ()
     start, std::move (condition), std::move (body));
 }
 
+/****************************************************************************
+ * Parse return statement of form:
+ * <return-stmt> ::= "return" [ <expression> ] ";"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseReturnStmt ()
 {
@@ -378,6 +470,12 @@ Parser::parseReturnStmt ()
   return makeAstNode<ReturnStmtNode> (start, std::move (expr));
 }
 
+/****************************************************************************
+ * Parse expression of form:
+ * <expression> ::= <var> "=" <expression>
+ *                | <simple-expression>
+ *                | <additive-expression> <simple-expr-post-add-expr>
+ ***************************************************************************/
 AstNodePtr
 Parser::parseExpression ()
 {
@@ -467,6 +565,9 @@ Parser::parseExpression ()
   return leftTree;
 }
 
+/****************************************************************************
+ * Simple helper to check if current token is a relop
+ ***************************************************************************/
 bool
 Parser::isRelop ()
 {
@@ -475,6 +576,11 @@ Parser::isRelop ()
           check (TokenType::Equal) || check (TokenType::NotEqual));
 }
 
+/****************************************************************************
+ * Parse additive expression of form:
+ * <additive-expression> ::= <term> { <addop> <term> }
+ * Where <addop> ::= "+" | "-"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseAdditiveExpr ()
 {
@@ -493,6 +599,11 @@ Parser::parseAdditiveExpr ()
   return leftTree;
 }
 
+/****************************************************************************
+ * Parse term of form:
+ * <term> ::= <factor> { <mulop> <factor> }
+ * Where <mulop> ::= "*" | "/"
+ ***************************************************************************/
 AstNodePtr
 Parser::parseTerm ()
 {
@@ -511,6 +622,10 @@ Parser::parseTerm ()
   return leftTree;
 }
 
+/****************************************************************************
+ * Parse factor of form:
+ * <factor> ::= "(" <expression> ")" | <var> | <call> | NUM
+ ***************************************************************************/
 AstNodePtr
 Parser::parseFactor ()
 {
@@ -572,6 +687,10 @@ Parser::parseFactor ()
   }
 }
 
+/****************************************************************************
+ * Parse args of form:
+ * <expression> { "," <expression> }
+ ***************************************************************************/
 std::vector<AstNodePtr>
 Parser::parseArgs ()
 {

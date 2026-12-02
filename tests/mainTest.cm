@@ -1,8 +1,7 @@
-void 
-main (void)
+int main (void)
 {
-  int size;
-  int i;
-  int num;
-  int size;
+  int x;
+  x = input ();
+  output (x * 2);
+  return 0;
 }

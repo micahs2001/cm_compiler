@@ -1,6 +1,4 @@
 /*
-    Operators being applied to non-integer types.
-
     Assigning to array or function names.
 
     Calling non-functions.
@@ -32,6 +30,7 @@
 #include <format>
 #include <ostream>
 #include <print>
+#include <variant>
 
 #include "SemanticAnalysisVisitor.hh"
 #include "ast/Ast.hh"
@@ -50,10 +49,31 @@ SemanticAnalysisVisitor::SemanticAnalysisVisitor (std::ostream& out)
 
 /*****************************************************************************/
 
+// Returns reference to the vector of accumulated exception pointers
 const std::vector<std::exception_ptr>&
 SemanticAnalysisVisitor::getErrors ()
 {
   return errors_;
+}
+
+// Checks that node is of type int
+const bool
+SemanticAnalysisVisitor::checkForInt (NodeVariant& node)
+{
+  if (std::holds_alternative<VarExprNode> (node))
+  {
+    auto left = std::visit ([&] (const auto& node) { return node->type; },
+                            std::get<VarExprNode> (node).declNode);
+    return (left == TypeSpecifier::Int);
+  }
+
+  if (std::holds_alternative<CallExprNode> (node))
+  {
+    auto left = std::get<CallExprNode> (node).declNode->returnType;
+    return (left == TypeSpecifier::Int);
+  }
+
+  return (std::holds_alternative<NumExprNode> (node));
 }
 
 // Operator Overloads
@@ -98,12 +118,25 @@ SemanticAnalysisVisitor::getErrors ()
 // {
 // }
 
-// void
-// operator() (const BinaryExprNode& node)
-// {
-// }
+/*********************************************************************
+ * Throws error if either right or left operand of binary expr isn't a
+ * VarExprNpde, CallExprNode, or NumExprNode of type int.
+ *********************************************************************/
+void
+SemanticAnalysisVisitor::operator() (const BinaryExprNode& node)
+{
+  // if (not checkForInt (node.left->data))
+  //   errors_.emplace_back (std::make_exception_ptr (SemanticErrorException (
+  //     "Left Operand must be integer type.", currentLocation ())));
+  // if (not checkForInt (node.right->data))
+  //   errors_.emplace_back (std::make_exception_ptr (SemanticErrorException (
+  //     "Right Operand must be integer type.", currentLocation ())));
+}
 
-//
+/*********************************************************************
+ * Throws error if an unindexed VarExprNode is being called with an
+ * index
+ *********************************************************************/
 void
 SemanticAnalysisVisitor::operator() (const VarExprNode& node)
 {

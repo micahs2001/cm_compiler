@@ -9,10 +9,12 @@
 CXX := g++
 
 # C++ compiler flags
-CXXFLAGS := -Werror -Wall -std=c++26 -Isrc
+CXXFLAGS := -Werror -Wall -std=c++26 -Isrc -MMD -MP
 
 # Linker. For C++ should be $(CXX).
 LINK := $(CXX)
+
+LLVM_LIBS := $(shell llvm-config --ldflags --libs core)
 
 # Executable name. 
 EXEC := CMinus
@@ -44,7 +46,7 @@ all : $(EXEC)
 
 
 $(EXEC) : $(OBJS)
-	$(LINK) $^ -o $@
+	$(LINK) $(LLVM_LIBS) $^ -o $@
 
 
 $(BUILD_DIR)/%.o: %.cc
@@ -99,7 +101,8 @@ lint:
 clean :
 	$(RM) $(EXEC) a.out core
 	$(RM) -r $(BUILD_DIR)
-	$(RM) $(TEST_DIR)/*.ast
+	$(RM) $(TEST_DIR)/*.ast $(TEST_DIR)/*.ll
+	find $(TEST_DIR) -type f -executable -delete
 	rm -f *.ast
 	rm -f lint_report.txt
 

@@ -2,7 +2,7 @@
  File Name:    Scanner.hh
  Description:  Scanner class for CMinus language
  Author:       Micah Schafer
- Date:         October 16, 2026
+ Date:         December 2, 2026
 
  *****************************************************************************/
 
@@ -24,7 +24,6 @@ class Scanner
 public:
   explicit Scanner (std::string source);
 
-  // Return the next token
   Token
   scanNext ();
 

@@ -2,21 +2,22 @@
  File Name:    CMinus.cc
  Description:  Compiler driver for CMinus language
  Author:       Micah Schafer
- Date:         October 16, 2026
+ Date:         December 2, 2026
 
  *****************************************************************************/
 
 /*****************************************************************************/
 // Includes
 #include "CMFlags.hh"
+#include "ast/CodeGenVisitor.hh"
 #include "ast/PrintVisitor.hh"
 #include "ast/SemanticAnalysisVisitor.hh"
 #include "ast/SymbolTableVisitor.hh"
 #include "exceptions/Exceptions.hh"
-#include "exceptions/SemanticErrorException.hh"
 #include "lexing/Scanner.hh"
 #include "parsing/Parser.hh"
 
+#include <cctype>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -27,8 +28,8 @@
 
 /*****************************************************************************/
 // Forward Declarations
+// Comments @ definitions
 
-// Parse input, setting flags on a flag object according to arguments
 void
 consumeArgs (CMFlags& flag,
              std::string& filename,
@@ -36,34 +37,35 @@ consumeArgs (CMFlags& flag,
              unsigned argc,
              std::span<char*> argv);
 
-// Takes a filename and returns a string containing the content of that file
 std::string
 fileToStr (const std::string& filename);
 
-// Reads from stdin, returning content after EOF token is entered
 std::string
 readFromIn ();
 
 std::string
 tokToStr (TokenType type);
 
-// Takes a filename and transforms is from a .cm name to a .ast name
 void
-replaceExt (std::string& filename);
+replaceExt (std::string& filename, std::string_view newExt);
 
-// Parses tokens contained in a completed scanner obj
-// Returns AST root node
 AstNodePtr
 parseTokens (Scanner scanner, CMFlags& flag);
 
-// Attaches variable symbols to an AST
 void
 attachSymbols (const AstNodePtr& node);
 
-// Prints an AST given a root node
-// Outputs a readable AST to filename
 void
-printAstFile (const AstNodePtr& node, std::string& filename);
+printAstFile (const AstNodePtr& node, std::string_view filename);
+
+void
+semanticallyAnalyze (const AstNodePtr& node);
+
+void
+generateCode (const AstNodePtr& node, std::string_view filename);
+
+void
+generateExe (std::string_view filename);
 
 /*****************************************************************************/
 // Main
@@ -86,28 +88,16 @@ main (int argc, char* argv[]) // NOLINT(bugprone-exception-escape)
 
     attachSymbols (root);
 
-    printAstFile (root, filename);
-
-    SemanticAnalysisVisitor visitor (std::cerr);
-
-    visitor.visit (root);
-    if (not visitor.getErrors ().empty ())
-    {
-      for (const std::exception_ptr& eptr : visitor.getErrors ())
-      {
-        try
-        {
-          std::rethrow_exception (eptr);
-        }
-        catch (CompilerException& e)
-        {
-          std::println (std::cerr, "{}", e.what ());
-        }
-      }
-      exit (1);
-    }
+    semanticallyAnalyze (root);
 
     std::println ("\n\nValid!");
+
+    printAstFile (root, filename);
+
+    generateCode (root, filename);
+
+    generateExe (filename);
+
     return 0;
   }
   catch (CompilerException& e)
@@ -130,6 +120,12 @@ main (int argc, char* argv[]) // NOLINT(bugprone-exception-escape)
 /*****************************************************************************/
 // Function Implementations
 
+/*********************************************************************
+ * Reads arguments and keeps trask of any flags in a CMFlags struct
+ * If file was inputted, prints confirmation to console
+ * Otherwise, reads input from console and calls the resulting files
+ * "Default.ext"
+ *********************************************************************/
 void
 consumeArgs (CMFlags& flag,
              std::string& filename,
@@ -166,7 +162,9 @@ consumeArgs (CMFlags& flag,
   input = readFromIn ();
 }
 
-// Convert a file to a string for input
+/*********************************************************************
+ * Simple helper to take a filename and return the contents as a string
+ *********************************************************************/
 std::string
 fileToStr (const std::string& filename)
 {
@@ -176,8 +174,10 @@ fileToStr (const std::string& filename)
            std::istreambuf_iterator<char> () };
 }
 
-// Read input from terminal
-// Ctrl+D to end input stream
+/*********************************************************************
+ * Read input from terminal
+ * Stops reading at EOF/Ctrl+D input
+ *********************************************************************/
 std::string
 readFromIn ()
 {
@@ -190,7 +190,9 @@ readFromIn ()
   return input;
 }
 
-// Convert enumerated token type to its string version
+/*********************************************************************
+ * Convert enumerated token type to its string version
+ *********************************************************************/
 std::string
 tokToStr (TokenType type)
 {
@@ -234,20 +236,24 @@ tokToStr (TokenType type)
   return toks[static_cast<int> (type)];
 }
 
-// Replace string of form <file>.cm to form <file>.ast
+/*********************************************************************
+ * Replace string of form <file>.cm to form <file>newExt
+ *********************************************************************/
 void
-replaceExt (std::string& filename)
+replaceExt (std::string& filename, std::string_view newExt)
 {
   size_t pos = filename.rfind (".cm");
 
   if (pos != std::string::npos)
   {
-    filename.replace (pos, 3, ".ast");
+    filename.replace (pos, 3, newExt);
   }
 }
 
-// Given an input scanner containing tokenization for program,
-//  Return pointer to root of parsed AST tree
+/*********************************************************************
+ * Takes an input scanner containing tokenization for a C- program,
+ * Returns a pointer to the root of parsed AST
+ *********************************************************************/
 AstNodePtr
 parseTokens (Scanner scanner, CMFlags& flag)
 {
@@ -262,6 +268,10 @@ parseTokens (Scanner scanner, CMFlags& flag)
   return nullptr;
 }
 
+/*********************************************************************
+ * Takes a pointer to the root of an AST
+ * Creates a symbol table and attaches symbols to nodes in AST
+ *********************************************************************/
 void
 attachSymbols (const AstNodePtr& node)
 {
@@ -269,16 +279,101 @@ attachSymbols (const AstNodePtr& node)
   visitor.visit (node);
 }
 
-// Given an input AST root node and filename,
-//  Print AST to filename.ast
+/*********************************************************************
+ * Takes a pointer to the root of an AST and a filename
+ * Prints the AST in human-readable format to <filename>.ast
+ *********************************************************************/
 void
-printAstFile (const AstNodePtr& node, std::string& filename)
+printAstFile (const AstNodePtr& node, std::string_view filename)
 {
   if (node != nullptr)
   {
-    replaceExt (filename);
-    std::ofstream outFile (filename);
+    std::string outFilename { filename };
+    replaceExt (outFilename, ".ast");
+    std::ofstream outFile (outFilename);
     PrintVisitor prtvisit (outFile);
     prtvisit.visit (node);
+    outFile.close ();
+    std::println ("  AST output: {}", outFilename);
+  }
+}
+
+/*********************************************************************
+ * Takes a pointer to the root of an AST
+ * Semantically analyzes tree for semantic errors, throwing exceptions for any
+ * found errors
+ *********************************************************************/
+void
+semanticallyAnalyze (const AstNodePtr& node)
+{
+  SemanticAnalysisVisitor visitor (std::cerr);
+
+  visitor.visit (node);
+  if (not visitor.getErrors ().empty ())
+  {
+    for (const std::exception_ptr& eptr : visitor.getErrors ())
+    {
+      try
+      {
+        std::rethrow_exception (eptr);
+      }
+      catch (CompilerException& e)
+      {
+        std::println (std::cerr, "{}", e.what ());
+      }
+    }
+    exit (1);
+  }
+}
+
+/*********************************************************************
+ * Takes a pointer to the root of an AST and a filename
+ * Generates llvm code for that AST and prints the llvm code to <filename>.ll
+ *********************************************************************/
+void
+generateCode (const AstNodePtr& node, std::string_view filename)
+{
+  if (node != nullptr)
+  {
+    std::string outFilename { filename };
+
+    CodeGenVisitor visitor (filename.substr (0, outFilename.size () - 3));
+    visitor.visit (node);
+
+    replaceExt (outFilename, ".ll");
+    std::ofstream outFile (outFilename);
+    visitor.printIR (outFile);
+    outFile.close ();
+    std::println ("  IR output:  {}", outFilename);
+  }
+}
+
+/*********************************************************************
+ * Takes the name of a file for which a valid llvm .ll file has been generated
+ * Compiles the llvm code with clang and saves exe as <Filename>
+ *********************************************************************/
+void
+generateExe (std::string_view filename)
+{
+  std::string outFilename { filename };
+
+  if (outFilename.size () > 4)
+  {
+    outFilename = filename.substr (0, outFilename.size () - 3);
+    std::string exeName { outFilename };
+
+    unsigned letterChangeIndex { 0 };
+    if (exeName.contains ('/'))
+    {
+      letterChangeIndex = exeName.rfind ('/') + 1;
+    }
+    exeName[letterChangeIndex] = static_cast<char> (
+      std::toupper (static_cast<unsigned char> (exeName[letterChangeIndex])));
+
+    std::string cmd = std::format (
+      "clang {}.ll src/utils/Runtime.c -o {}", outFilename, exeName);
+    std::system (cmd.c_str ());
+
+    std::println ("  Executable: {}", exeName);
   }
 }

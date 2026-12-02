@@ -15,6 +15,7 @@
 
 #include "SymbolTableVisitor.hh"
 #include "exceptions/Exceptions.hh"
+#include "utils/Util.hh"
 
 /**************************************************************************/
 
@@ -22,8 +23,8 @@ SymbolTableVisitor::SymbolTableVisitor ()
     : scopeStack_ (std::vector<std::unordered_map<std::string, Symbol>> (1))
 {
   // Ensure input and output are inserted at global level
-  insertSymbol ("input", &inputDecl_);
-  insertSymbol ("output", &outputDecl_);
+  insertSymbol ("input", &inputDecl);
+  insertSymbol ("output", &outputDecl);
 }
 
 /*********************************************************************
@@ -192,9 +193,4 @@ SymbolTableVisitor::lookupSymbol (const std::string& name) const
     }
   }
   return {};
-}
-
-// Built-in I/O function decls for input() and output().
-FunDeclNode inputDecl_ { .returnType = TypeSpecifier::Void };
-FunDeclNode outputDecl_ { .returnType = TypeSpecifier::Void };
-;
+};
